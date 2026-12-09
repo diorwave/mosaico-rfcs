@@ -122,8 +122,14 @@ To write an RFC, follow these steps:
    descriptive name of the RFC.
 2. Write the RFC. Be honest about the drawbacks and the alternatives: an
    RFC that hides them is harder to accept.
-3. Open a pull request. Then rename the file with the number of the pull
-   request, for example `text/0042-my-feature.md`.
+3. Open a pull request:
+   - Name it `docs(rfc): add <title>`, where `<title>` is the title of the
+     RFC, for example `docs(rfc): add My Feature`. See
+     [Commit messages](#commit-messages).
+   - Add the `rfc` label to it.
+
+   Then rename the file with the number of the pull request, for example
+   `text/0042-my-feature.md`.
 4. Everyone can comment on the pull request, and suggest changes to the
    text. A maintainer drives the review.
 5. Address the comments by pushing new commits to the pull request. Do not
@@ -187,6 +193,22 @@ To implement an approved RFC:
   RFC. The old one is not modified, so it records the design as it was
   when it was approved.
 
+## Commit messages
+
+Commits follow the [Conventional Commits](https://www.conventionalcommits.org)
+format. Once approved, the pull request of an RFC is squash-merged, and its
+title becomes the commit message. So write the title of the pull request
+following these rules:
+
+- `docs(rfc)`: the commit that merges a pull request containing a new RFC.
+  The scope `rfc` must be used only for a new RFC. Here an example:
+  `docs(rfc): add My Feature`.
+- `docs`: a commit that changes an approved RFC, for example
+  `docs: fix a broken link in My Feature`.
+- Any other commit to this repository follows the
+  [conventional PR titles][conventional-titles] of the Mosaico contribution
+  guidelines.
+
 ## Postponed RFCs
 
 An RFC is postponed when it is a good idea, but it cannot be done now: the
@@ -209,3 +231,4 @@ Like Mosaico, the content of this repository is licensed under the
 [to-code]: #from-an-rfc-to-the-code
 [issues]: https://github.com/mosaico-labs/mosaico/issues
 [contributing]: https://github.com/mosaico-labs/mosaico/blob/main/CONTRIBUTING.md
+[conventional-titles]: https://github.com/mosaico-labs/mosaico/blob/main/CONTRIBUTING.md#use-conventional-pr-titles
