@@ -126,7 +126,8 @@ To write an RFC, follow these steps:
    - Name it `docs(rfc): add <title>`, where `<title>` is the title of the
      RFC, for example `docs(rfc): add My Feature`. See
      [Commit messages](#commit-messages).
-   - Add the `rfc` label to it.
+   - Do not add the `rfc` label yourself: a workflow adds it because the
+     title starts with `docs(rfc)`.
 4. Everyone can comment on the pull request, and suggest changes to the
    text. A maintainer drives the review.
 5. Address the comments by pushing new commits to the pull request. Do not
@@ -219,9 +220,21 @@ following these rules:
   `docs(rfc): add My Feature`.
 - `docs`: a commit that changes an approved RFC, for example
   `docs: fix a broken link in My Feature`.
-- Any other commit to this repository follows the
-  [conventional PR titles][conventional-titles] of the Mosaico contribution
-  guidelines.
+- `chore`: a commit that changes the settings of the repository, such as
+  the code owners or the license, for example `chore: add code owners`.
+- `ci`: a commit that changes the GitHub workflows, for example
+  `ci: check the title of pull requests`.
+
+In the title, the text after the colon starts with a lowercase letter and
+does not end with a period: write `docs: fix a broken link`, not
+`docs: Fix a broken link.`
+
+When a pull request is opened, or its title is edited, a workflow checks
+the title and adds a label to the pull request:
+
+- `docs(rfc)` adds the `rfc` label.
+- `docs` adds the `documentation` label.
+- `chore` and `ci` add no label.
 
 ## Credits
 
@@ -236,4 +249,3 @@ Like Mosaico, the content of this repository is licensed under the
 [to-code]: #from-an-rfc-to-the-code
 [issues]: https://github.com/mosaico-labs/mosaico/issues
 [contributing]: https://github.com/mosaico-labs/mosaico/blob/main/CONTRIBUTING.md
-[conventional-titles]: https://github.com/mosaico-labs/mosaico/blob/main/CONTRIBUTING.md#use-conventional-pr-titles

@@ -1,0 +1,90 @@
+name: PR Title
+
+# Checks the PR title and updates the PR labels from the title. PRs from
+# forks are labelled by the `PR Labels` workflow instead, which starts when
+# this one ends. `PR Labels` finds this workflow by its name, so do not
+# rename it
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  pull-requests: read # to fetch the current PR title
+
+jobs:
+  validate-title:
+    name: "Validate PR title"
+    # Bots set their own titles and labels, so they are skipped
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - id: lint
+        uses: amannn/action-semantic-pull-request@v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # See "Commit messages" in README.md
+          types: |
+            chore
+            ci
+            docs
+          # The only scope. Use it only to add a new RFC, for example
+          # `docs(rfc): add My Feature`
+          scopes: |
+            rfc
+          requireScope: false
+          # Allows at most one scope:
+          #   - `docs:` passes
+          #   - `docs(rfc):` passes
+          #   - `docs(rfc, x):` fails
+          # It cannot reject `!`: the action checks titles like `docs!:`
+          # with its own pattern, which cannot be changed, so the next step
+          # rejects them
+          headerPattern: '^(\w*)(?:\(([\w-]*)\))?: (.*)$'
+          headerPatternCorrespondence: type, scope, subject
+          subjectPattern: ^(?![A-Z]).+(?<!\.)$
+          subjectPatternError: |
+            The description "{subject}" in PR title "{title}" must start with a lowercase letter
+            and must not end with a period.
+
+      # Rejects the titles with `!` that the step above accepts, e.g.
+      # `docs(rfc)!:`
+      - name: Reject breaking changes
+        if: contains(github.event.pull_request.title, '!:')
+        run: |
+          echo "::error::PR title must not contain \"!\": there are no breaking changes in RFCs"
+          exit 1
+
+  update-labels:
+    name: "Update labels"
+    # Runs only once `validate-title` succeeds, so it is skipped for invalid
+    # titles and for bots. It only labels PRs from branches of this
+    # repository.
+    needs: validate-title
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write # to add and remove labels
+    steps:
+      - uses: mosaico-labs/rfcs/.github/actions/pr-labels@main
+        with:
+          event-path: ${{ github.event_path }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+
+  save-fork-event:
+    name: "Save fork event"
+    # Runs only for PRs from forks, once `validate-title` succeeds. Their
+    # labels are updated by `pr-labels.yml`, which needs the PR number and
+    # the old title. GitHub does not pass them to that workflow, so we
+    # upload the event of this run as an artifact, and `pr-labels.yml`
+    # reads them from it
+    needs: validate-title
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload the event
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: event
+          path: ${{ github.event_path }}
+          retention-days: 1

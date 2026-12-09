@@ -1,0 +1,92 @@
+name: PR labels
+description: >-
+  Updates the labels of a PR from its current title. After a title edit, the
+  action also removes the labels that came only from the old title. Needs a
+  token with `pull-requests: write`.
+
+inputs:
+  event-path:
+    description: >-
+      Path of the JSON file of the `pull_request` event, from which the PR
+      number and the title before an edit are read.
+    required: true
+  head-sha:
+    description: >-
+      Latest commit of the PR when its title was checked. If the PR has newer
+      commits, the labels are not updated. It must not come from the event
+      file, which a PR from a fork can forge.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@v9.0.0
+      env:
+        EVENT_PATH: ${{ inputs.event-path }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+      with:
+        script: |
+          // Label of a title: `docs(rfc):` gives `rfc`, the other `docs` titles
+          // give `documentation`, and `chore` and `ci` give none. The new title
+          // is always valid, but the old one might be invalid, so it can give
+          // none too
+          function labelFrom(title) {
+            // Matches the prefix before the subject, `docs:` or `docs(rfc):`
+            const match = title.match(/^docs(?<rfc>\(rfc\))?:/)
+
+            if (!match) return null
+
+            return match.groups.rfc ? 'rfc' : 'documentation'
+          }
+
+          // The event can come from a PR from a fork, so the number is checked
+          // and the current title and labels are read from the API. The old
+          // title can only remove the labels listed above
+          const fs = require('fs')
+          const { EVENT_PATH, HEAD_SHA } = process.env
+          const event = JSON.parse(fs.readFileSync(EVENT_PATH, 'utf8'))
+
+          const number = event.pull_request?.number
+          if (!Number.isInteger(number) || number < 1) {
+            core.setFailed(`Invalid PR number: ${number}`)
+            return
+          }
+
+          // Set only when the title is edited
+          const oldTitle = event.changes?.title?.from
+          const OLD_TITLE = typeof oldTitle === 'string' ? oldTitle : ''
+
+          const { data: pr } = await github.rest.pulls.get({
+            ...context.repo,
+            pull_number: number,
+          })
+
+          // The title must have been validated on the latest commit of this PR,
+          // so a PR cannot change the labels of another one
+          if (pr.head.sha !== HEAD_SHA) {
+            core.notice(`PR #${number} has moved on from ${HEAD_SHA}, skipping`)
+            return
+          }
+
+          const label = labelFrom(pr.title)
+
+          // When the title is edited, remove the label of the old title if it
+          // differs, e.g. `rfc` when `docs(rfc):` becomes `docs:`. Every other
+          // label is kept
+          const oldLabel = labelFrom(OLD_TITLE)
+          if (oldLabel && oldLabel !== label && pr.labels.some(l => l.name === oldLabel)) {
+            await github.rest.issues.removeLabel({
+              ...context.repo,
+              issue_number: number,
+              name: oldLabel,
+            })
+          }
+
+          // Add the label to the ones already on the PR
+          if (label) {
+            await github.rest.issues.addLabels({
+              ...context.repo,
+              issue_number: number,
+              labels: [label],
+            })
+          }
