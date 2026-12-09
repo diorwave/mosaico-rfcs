@@ -137,12 +137,15 @@ To write an RFC, follow these steps:
    RFC. If a question can only be answered during the implementation, for
    example by measuring something, move it to the **Implementation
    Questions** section.
-6. The RFC must be approved by at least **two maintainers**. An author who
-   is also a maintainer cannot approve their own RFC. **An RFC with open
-   questions about the design cannot be approved**. Once approved, rename
-   the file with the number that follows the last RFC in `text/`: for
-   example, if `text/0001-*.md` and `text/0002-*.md` already exist, rename
-   it to `text/0003-my-feature.md`. Then the pull request is merged.
+6. The RFC must be approved by at least **two people: a maintainer and an
+   RFC approver**. The RFC approvers are listed in
+   [`.github/CODEOWNERS`](.github/CODEOWNERS). An author who is also a
+   maintainer or an RFC approver cannot approve their own RFC. **An RFC
+   with open questions about the design cannot be approved**. Once
+   approved, rename the file with the number that follows the last RFC in
+   `text/`: for example, if `text/0001-*.md` and `text/0002-*.md` already
+   exist, rename it to `text/0003-my-feature.md`. Then the pull request is
+   merged.
    Maintainers can instead close it when the RFC is rejected, or add the
    `postponed` label to it when the RFC is postponed.
 

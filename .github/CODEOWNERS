@@ -1,0 +1,12 @@
+# Code owners for rfcs.
+#
+# Roles:
+#   @cabba      RFC approver (text/)
+#   @fdicorato  RFC approver (text/)
+#   @Luni-4     RFC process maintainer (README.md, AGENTS.md and the rest)
+
+# Fallback: README.md, AGENTS.md, LICENSE, .github/ and anything not listed
+# below
+*                                @Luni-4
+
+/text/                           @cabba @fdicorato
