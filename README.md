@@ -12,59 +12,61 @@ This repository is where those designs are written and discussed. Everyone
 can contribute to a design while it is open: comment on it, question it, or
 propose changes to it, until it reaches a shape the maintainers agree on.
 
-Once approved, an RFC is split into parts. Each part starts with a
-**discussion** in the Mosaico repository, to check that the way it will be
-implemented is reasonable. Then it follows the Mosaico
-[contribution guidelines][contributing]: one or more **issues**, each
-solved by one or more **pull requests**. See
-[From an RFC to the code][to-code].
+Once approved, an RFC becomes an **issue** in the Mosaico repository. To
+make the development easier, the RFC can be split into parts, each one a
+**sub-issue** of that issue. Each sub-issue is implemented by a single
+**pull request**, as the Mosaico [contribution guidelines][contributing]
+describe. Instead, when the RFC is not split, a single pull request
+implements the issue. See [From an RFC to the code][to-code] for the
+details.
 
 ## Why RFCs
 
-When a design is too large for a discussion, splitting it across many
-discussions, issues and pull requests makes it hard to see as a whole.
+When a design is too large for a single issue, splitting it across many
+issues makes it hard to see as a whole.
 RFCs keep these large designs written down, each in a single document:
 
 - **They track how the designs of Mosaico evolve.** Each RFC records a
   design, the alternatives considered and the reasons for the choices
   made. A new RFC that changes an old design shows what changed and why.
 - **They are always in one place.** Anyone can read the approved designs
-  of Mosaico in this repository, without searching through many
-  discussions, issues and pull requests.
+  of Mosaico in this repository, without searching through many issues
+  and pull requests.
 
 ## When you need an RFC
 
-Most changes do not need an RFC: they can start directly with a
-[discussion][discussions] in the Mosaico repository.
+Most changes do not need an RFC: they can start directly with an
+[issue][issues] in the Mosaico repository.
 
 Write an RFC when the design matches at least one of these cases:
 
 - It spans several parts of Mosaico at once, such as the Python SDK, the
   protocol, `mosaicod`, the store and the database.
-- It is too long or too complex for a single discussion, which must stay
-  short and easy to read.
-- It needs many discussions just to explain the idea, without talking about
-  the code.
-- It changes this RFC process.
+- It changes a single component of Mosaico considerably, for example a
+  new serialization format, a new layout of the store, or a new database
+  schema.
+- It is too long or too complex for a single issue, which must stay as
+  short as possible.
+- It needs many issues just to explain the idea, without ever talking
+  about the code.
 
 If your idea is big and complex, takes a lot of text to explain, and you
 are not sure whether its whole design is reasonable or fits Mosaico, write
 an RFC, so that the maintainers can help you shape the design as a whole.
 
 If your idea is a feature that can be explained in a short and clear way,
-and it stands alone without affecting other parts of Mosaico, open a
-[discussion][discussions] in the Mosaico repository instead.
+and it stands alone without affecting other parts of Mosaico, open an
+[issue][issues] in the Mosaico repository instead.
 
-**Bugs must never be turned into an RFC: always report them in a
-[discussion][discussions].**
+**Bugs must never be turned into an RFC: always report them as an
+[issue][issues].**
 
 ## What an RFC contains
 
-An RFC should be understandable by someone who does not know the code, and
-precise enough to be split into parts, each one becoming a discussion. It
-has these sections, in this order. A section marked as (required) **must**
-be present in every RFC, while the presence of the others depends on the
-RFC:
+An RFC should be understandable by someone who does not know the code.
+Write its sections in the order listed below. The sections marked as
+(required) **must** be in every RFC. The others can be added only when the
+RFC needs them:
 
 - **Summary** (required): a short description of what the change adds,
   why, and how it works at a high level, so that a reader gets the idea
@@ -75,7 +77,7 @@ RFC:
 - **Design** (required): how it works, across the parts of Mosaico it
   touches. Explain the new concepts, the data that changes (for example
   ontologies, serialization formats, store layout, database) and the
-  crates involved. Use diagrams only when they make the design clearer
+  components involved. Use diagrams only when they make the design clearer
   than text.
 - **Drawbacks** (required): why we should *not* do this.
 - **Alternatives** (required): the other designs considered, each
@@ -88,16 +90,16 @@ RFC:
   one as a **Question:**, followed by a **Proposal:** when there is one.
   These questions are about the design, so they must be answered before
   the RFC is approved.
-- **Left to the Implementation**: the questions that can only be answered
+- **Implementation Questions**: the questions that can only be answered
   by measuring or testing the implementation, or whose answer does not
   change the design of the RFC. Write them in the same format as the Open
-  Questions. They can stay open after the RFC is approved, and whoever
-  implements a part answers them in the discussion of that part.
-- **From RFC to Discussion** (required): how the RFC is split into parts
-  once it is approved. Each part becomes a discussion, so for each one list
-  the sections of the RFC it comes from, the crates it touches and the
-  questions it answers. Also say which parts depend on others, so that the
-  independent ones can be implemented at the same time.
+  Questions. Unlike the Open Questions, they do not block the approval of
+  the RFC. Each one is answered during the implementation, in the sub-issue
+  of the part it belongs to, or in the issue of the RFC when it is not
+  split.
+- **Implementation Parts**: when the RFC is split into parts, a short
+  description of each part and the parts it depends on. Each part becomes
+  a sub-issue of the issue of the RFC.
 
 Write the title of the RFC and the names of these sections in title case,
 for example `## Open Questions`, and the names of their subsections in
@@ -123,40 +125,56 @@ To write an RFC, follow these steps:
 3. Open a pull request. Then rename the file with the number of the pull
    request, for example `text/0042-my-feature.md`.
 4. Everyone can comment on the pull request, and suggest changes to the
-   text. A maintainer drives the discussion.
+   text. A maintainer drives the review.
 5. Address the comments by pushing new commits to the pull request. Do not
-   squash or rebase them, so the history of the discussion stays readable.
-   When a discussion happens elsewhere (a call, a chat), post a summary on
-   the pull request. Write the answer to each open question in the RFC. A
-   question that can only be answered while implementing, for example by
-   measuring something, can stay open: it is answered later, in the
-   discussion of the part it belongs to.
+   squash or rebase them, so the history of the review stays readable.
+   If some changes are talked about in an external context, such as a call
+   or a chat, integrate what was said there into the appropriate sections
+   of the RFC. When an open question is answered, write the answer in the
+   RFC. If a question can only be answered during the implementation, for
+   example by measuring something, move it to the **Implementation
+   Questions** section.
 6. The RFC must be approved by at least **two maintainers**. An author who
-   is also a maintainer cannot approve their own RFC. An RFC with open
-   questions about the design cannot be approved. Once approved, the
+   is also a maintainer cannot approve their own RFC. **An RFC with open
+   questions about the design cannot be approved**. Once approved, the
    pull request is merged. Maintainers can instead close it when the RFC is
    rejected or postponed.
 
 ## From an RFC to the code
 
-When an RFC is approved, the maintainers agree with the design. This
+When an RFC is approved, it means the maintainers agree with its design. This
 does not mean it will be implemented right away, or exactly as written.
+
+> [!IMPORTANT]
+> The author of an RFC is not obliged to implement the RFC. Any other
+> contributor can open the issue associated with the RFC, and other
+> contributors as well can open the pull request for the issue.
 
 To implement an approved RFC:
 
-1. **Split the RFC into parts**, as its **From RFC to Discussion** section
-   describes. Each part can be implemented on its own, for example the
-   ontology, a new crate, or a change to a background process.
-2. **Open a discussion for each part**, in the
-   [Issue category][discussions] of the Mosaico discussions. Link the RFC
-   and the sections the part comes from, and describe how you plan to
-   implement it. The discussion checks that this way of implementing it is
-   reasonable. It also answers the questions of the part in the **Left to
-   the Implementation** section.
+1. **Open an issue for the RFC**, in the [Mosaico repository][issues].
+   In its description, link the RFC, for example:
+
+   ```markdown
+   Designed in [RFC 0003](https://github.com/mosaico-labs/rfcs/blob/main/text/0003-my-feature.md).
+   ```
+
+2. **Add the sub-issues**:
+   - If the RFC has an **Implementation Parts** section, you **must** add a
+     sub-issue to the issue for each part listed there.
+   - If the RFC has no **Implementation Parts** section, you do not have to
+     add sub-issues, but you can always decide to add them if splitting the
+     work makes it easier to implement the RFC.
+
+   In each sub-issue, link the sections of the RFC the part comes from,
+   describe how you plan to implement it, and answer the **Implementation
+   Questions** of the part. When there are no sub-issues, do all this in
+   the issue itself.
+
 3. **Follow the [contribution guidelines][contributing]** of the Mosaico
-   repository from there: once the discussion is approved, one or more
-   issues are opened, and each issue is solved by one or more pull
-   requests.
+   repository from there: each sub-issue is solved by a single pull
+   request. When there are no sub-issues, a single pull request solves the
+   issue itself.
 
 ## Changing an approved RFC
 
@@ -164,7 +182,7 @@ To implement an approved RFC:
   pull request to this repository, but a substantial change needs a new
   RFC.
 - While implementing, some details may turn out different from the RFC.
-  Explain the differences in the discussions or the pull requests of the
+  Explain the differences in the issues or the pull requests of the
   Mosaico repository. If they completely change the design, write a new
   RFC. The old one is not modified, so it records the design as it was
   when it was approved.
@@ -189,5 +207,5 @@ Like Mosaico, the content of this repository is licensed under the
 [Apache License, Version 2.0](LICENSE).
 
 [to-code]: #from-an-rfc-to-the-code
-[discussions]: https://github.com/mosaico-labs/mosaico/discussions/categories/issue
+[issues]: https://github.com/mosaico-labs/mosaico/issues
 [contributing]: https://github.com/mosaico-labs/mosaico/blob/main/CONTRIBUTING.md
