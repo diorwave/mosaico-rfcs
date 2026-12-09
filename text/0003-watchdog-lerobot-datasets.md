@@ -28,10 +28,9 @@ Three parts of the design differ from today:
   again. When a recording is resumed, the new episodes have no entry yet,
   so they are ingested once the dataset is complete again.
 
-The scan also changes for every type: it walks the folder with `os.walk`,
-always ignores hidden files and folders, and never enters a dataset
-folder. The `LeRobotInjector` gets an option to ingest only some episodes
-of a dataset. The Watchdog gets no new option.
+The scan also changes for every type: hidden folders and dataset folders,
+such as the LeRobot ones, are not searched. The `LeRobotInjector` gets an
+option to ingest only some episodes of a dataset.
 
 ## Glossary
 
@@ -101,7 +100,6 @@ for its recording to end.
 The changes are all in the Python SDK: the Watchdog
 (`mosaicolabs.watchdog`), the LeRobot Bridge
 (`mosaicolabs.bridges.lerobot`) and the LeRobot injection commands.
-`mosaicod`, the protocol and the ontologies do not change.
 
 ### The status file
 
@@ -140,10 +138,10 @@ status = "WAITING"
 - For MCAP files and ROS bags, the dataset is the folder that directly
   holds the file. The files at the root of the watched folder belong to the
   dataset `"."`, the watched folder itself. It is always present in the
-  file, even with no entries. No subfolder can have this name. The files
-  of a folder are still ingested one by one, each once it is older than
-  `min_file_age_s`, even if other files of the same folder are still being
-  written.
+  file, even with no entries. No subfolder can have this name.
+- The MCAP files and ROS bags of a folder are still ingested one by one,
+  each once it is older than `min_file_age_s`, even if other files of the
+  same folder are still being written.
 - A table holds the `status` of the dataset and one entry per file or
   episode. They cannot clash: an entry key always has a file extension or
   the `episode_` prefix.
@@ -235,11 +233,10 @@ status = "WAITING"
     silently get other files.
   - `match` matches at any depth, as `rglob` does (`"run_*/*.mcap"` also
     matches `a/run_01/x.mcap`), while `fnmatch` would not.
-  - The only difference is with `**`, which `match` treats like `*`:
-    `"**/*.mcap"` no longer matches a file at the root of the watched
-    folder. I checked it on Python 3.11, 3.12 and 3.13, together with the
-    symbolic links, which neither `rglob` nor `os.walk` follows into a
-    folder.
+  - The only difference is `**`. For `rglob`, it means any number of
+    folders, also none. For `match`, it means exactly one folder, like
+    `*`. So `"**/*.mcap"` still matches `run_01/drive.mcap`, but no longer
+    `drive.mcap` at the root of the watched folder.
   - A pattern like `"*.mcap"` keeps the current behavior and ignores every
     dataset.
 
@@ -293,8 +290,10 @@ new. Then:
 - **The dataset is complete and has no new episodes**: nothing is queued,
   and its status follows its entries, so it is `COMPLETED` when every
   entry is `LOADED`.
-- **The dataset is not complete**: its status becomes `WAITING`, and no
-  entry is added. The dataset is checked again at the next scan.
+- **The dataset is not complete**: a recording is running, or was resumed,
+  so some of its Parquet files have no footer yet. Its status becomes
+  `WAITING`, and no entry is added. The dataset is checked again at the
+  next scan.
 - **The dataset cannot be opened at all**, because its version is not 3.0,
   or its `meta/info.json` is invalid while older than `min_file_age_s`: its
   status becomes `INVALID`, and no entry is added. The dataset is checked
@@ -327,19 +326,34 @@ scan.
 
 Today the queue holds one `FileRef` per file, and the consumer injects it.
 A dataset needs a different item: the dataset folder and the episodes to
-ingest. So a new frozen dataclass, next to `FileRef`, describes it:
+ingest. So the fields that a file and a dataset share move to a new base
+class, `ResourceRef`, and a new `DatasetRef` describes a dataset:
 
 ```python
 @dataclass(frozen=True)
-class DatasetRef:
+class ResourceRef:
     relative_path: str
+    uri: str = field(compare=False)
+
+    @property
+    def name(self) -> str: ...
+
+
+@dataclass(frozen=True)
+class FileRef(ResourceRef):
+    size: int = field(compare=False)
+    mtime_ns: int = field(compare=False)
+
+
+@dataclass(frozen=True)
+class DatasetRef(ResourceRef):
     episodes: Tuple[int, ...]
 ```
 
-The queue holds either of the two, and the consumer chooses the injector by
-type. `FileRef` stays as it is, since its `size` and `mtime_ns` mean
-nothing for a folder. `FileSource.get_local_path()` accepts both, and
-returns the local folder of a `DatasetRef`.
+`FileRef` keeps its fields, and `size` and `mtime_ns` stay only there,
+since they mean nothing for a folder. The queue holds either of the two,
+and the consumer chooses the injector by type. `FileSource.get_local_path()`
+takes a `ResourceRef`, and returns the local folder of a `DatasetRef`.
 
 #### The Watchdog
 
@@ -358,10 +372,6 @@ returns the local folder of a `DatasetRef`.
   `WAITING`. No episode counts as failed.
 - The results are recorded after the run, from `failed_episodes` and
   `ingested_episodes`.
-- The Watchdog does nothing special for the cameras recorded as video:
-  what is ingested from a dataset is decided by `LeRobotInjector`. Today it
-  drops the camera data, and when it supports video, the Watchdog ingests
-  the cameras too.
 
 ### Errors and retries
 
@@ -384,9 +394,7 @@ again at the next start, and the Watchdog stops.
 The injector creates the sequence of an episode before ingesting it, and
 the creation fails if the sequence already exists. In this case the
 existing sequence is not modified, and the episode fails with
-`already exists`. I checked this on a local `mosaicod`: running the
-injector twice on the same dataset leaves the sequences of the first run
-as they were, with the same creation time, size and session.
+`already exists`.
 
 ### Sequence names
 
@@ -397,23 +405,10 @@ cannot hold become `_`, and the leading `-` and `_` are dropped. So the
 episodes of `run_01/pusht` become `run_01-pusht_episode_000000`,
 `run_01-pusht_episode_000001`, and so on.
 
-`sequence_name_from_fileref` is not used, because it splits the path on the
-last `.` to find the extension of a file: it turns `run_01/pusht` into
-`run_01_pusht`, and `pusht.v2` into `pusht__v2`.
-
 These names never clash with the names of files, which always end with
-`__<extension>`, such as `run_01-drive__mcap`. As for files, two dataset
-paths can give the same prefix, such as `a-b/c` and `a/b-c`: the episodes
-of the second dataset then fail with `already exists`.
+`__<extension>`, such as `run_01-drive__mcap`.
 
-### Configuration
-
-The Watchdog gets no new option, in `WatchdogConfig` or in the CLI. It
-ingests the LeRobot datasets by default, as it does for the MCAP files and
-the ROS bags: a Watchdog monitoring a folder uploads every type of data it
-finds there. So a Watchdog running on a folder that holds LeRobot datasets
-now ingests them, where today it ignores them. A user who does not want
-this can set `glob_pattern`.
+### Documentation
 
 The documentation of the Watchdog (`docs/main/docs/learn/watchdog.mdx` and
 `docs/py/docs/SDK/watchdog.md`) describes the status file, the datasets,
@@ -433,9 +428,6 @@ when they are ingested, and the changes listed in
   no longer ingested.
 - **`**` in `glob_pattern` behaves like `*`.** `"**/*.mcap"` no longer
   matches a file at the root of the watched folder.
-- **The behavior changes for existing users.** A Watchdog already running
-  on a folder with LeRobot datasets starts ingesting them after the
-  upgrade.
 - **A killed Watchdog cannot record its results.** If the Watchdog process
   is killed during a run (`SIGKILL`, power loss), the episodes ingested in
   that run have no entry in the table of the dataset. At the next run their
@@ -445,10 +437,6 @@ when they are ingested, and the changes listed in
 - **A dataset that never becomes complete is never ingested.** A recording
   that crashes before it is finalized leaves its files without a footer,
   and the dataset stays `WAITING` forever.
-- **Camera data recorded as video is not ingested yet.** LeRobot records
-  the cameras as video by default, and `LeRobotInjector` drops them with a
-  warning until it supports video. With the Watchdog, nobody may read that
-  warning.
 - **Every scan checks every dataset.** To find new episodes and compute
   the status, the Watchdog checks the modification time of the files of
   each dataset and lists the episodes of `meta/episodes/` at every scan,
@@ -463,8 +451,6 @@ when they are ingested, and the changes listed in
 - **The episode index identifies an episode.** If a dataset is rewritten
   under the same path, with other episodes under the same indexes, the
   Watchdog considers them already ingested.
-- **The LeRobot Bridge gets a new option** (`episodes`) and a new property
-  (the episodes ingested), which it has to keep.
 
 ## Alternatives
 
@@ -489,15 +475,9 @@ when they are ingested, and the changes listed in
   needs no entries in the status file, but a sequence with the same name
   may come from another source, and an episode that failed was deleted, so
   it would be tried again at every scan.
-- **Use only the age of the files.** It fails with the default settings of
-  `lerobot-record`, as explained in
-  [When a LeRobot dataset is complete](#when-a-lerobot-dataset-is-complete).
 - **A marker file.** The dataset is ingested only once a file such as
   `.ready` appears in it. It is reliable, but LeRobot does not write it, so
   every user would have to add this step.
-- **A new option to enable datasets.** Datasets are ingested only with an
-  option such as `--lerobot`. It avoids the change of behavior, but it adds
-  an option for something the Watchdog can detect alone.
 
 ## Out of Scope
 
@@ -520,10 +500,7 @@ taken elsewhere, so they do not block its approval.
 
 ## Open Questions
 
-There are no open questions. The Watchdog ingests the LeRobot datasets by
-default (see [Configuration](#configuration)), and what is ingested from a
-dataset recorded with video is decided by `LeRobotInjector` (see [The
-Watchdog](#the-watchdog)).
+There are no open questions.
 
 ## Implementation Parts
 
@@ -584,7 +561,7 @@ the datasets.
   LeRobot dataset](#what-a-scan-does-with-a-lerobot-dataset), [Ingesting a
   LeRobot dataset](#ingesting-a-lerobot-dataset) (The queue, The
   Watchdog), [Errors and retries](#errors-and-retries), [Sequence
-  names](#sequence-names), [Configuration](#configuration)
+  names](#sequence-names), [Documentation](#documentation)
 - **Modules:** `mosaicolabs.watchdog` (`file_source.py`, `dispatcher.py`,
   `helpers.py`, `file_state_store.py`, `watchdog.py`), and the
   documentation
