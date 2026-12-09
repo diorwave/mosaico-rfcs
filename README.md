@@ -127,9 +127,6 @@ To write an RFC, follow these steps:
      RFC, for example `docs(rfc): add My Feature`. See
      [Commit messages](#commit-messages).
    - Add the `rfc` label to it.
-
-   Then rename the file with the number of the pull request, for example
-   `text/0042-my-feature.md`.
 4. Everyone can comment on the pull request, and suggest changes to the
    text. A maintainer drives the review.
 5. Address the comments by pushing new commits to the pull request. Do not
@@ -142,9 +139,11 @@ To write an RFC, follow these steps:
    Questions** section.
 6. The RFC must be approved by at least **two maintainers**. An author who
    is also a maintainer cannot approve their own RFC. **An RFC with open
-   questions about the design cannot be approved**. Once approved, the
-   pull request is merged. Maintainers can instead close it when the RFC is
-   rejected or postponed.
+   questions about the design cannot be approved**. Once approved, rename
+   the file with the number that follows the last RFC in `text/`: for
+   example, if `text/0001-*.md` and `text/0002-*.md` already exist, rename
+   it to `text/0003-my-feature.md`. Then the pull request is merged.
+   Maintainers can instead close it when the RFC is rejected or postponed.
 
 ## From an RFC to the code
 
