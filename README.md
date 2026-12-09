@@ -150,6 +150,16 @@ To write an RFC, follow these steps:
    request is merged. Maintainers can instead close it when the RFC is
    rejected, or add the `postponed` label to it when the RFC is postponed.
 
+## Postponed RFCs
+
+An RFC is postponed when it is a good idea, but it cannot be done now: the
+project has other priorities, or the design depends on something not
+decided yet.
+
+A postponed RFC is not rejected: its pull request stays open, with the
+`postponed` label. When the RFC can go ahead, explain why in a comment,
+and a maintainer removes the label.
+
 ## From an RFC to the code
 
 When an RFC is approved, it means the maintainers agree with its design. This
@@ -212,16 +222,6 @@ following these rules:
 - Any other commit to this repository follows the
   [conventional PR titles][conventional-titles] of the Mosaico contribution
   guidelines.
-
-## Postponed RFCs
-
-An RFC is postponed when it is a good idea, but it cannot be done now: the
-project has other priorities, or the design depends on something not
-decided yet.
-
-A postponed RFC is not rejected: its pull request stays open, with the
-`postponed` label. When the RFC can go ahead, explain why in a comment,
-and a maintainer removes the label.
 
 ## Credits
 
