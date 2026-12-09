@@ -358,6 +358,10 @@ returns the local folder of a `DatasetRef`.
   `WAITING`. No episode counts as failed.
 - The results are recorded after the run, from `failed_episodes` and
   `ingested_episodes`.
+- The Watchdog does nothing special for the cameras recorded as video:
+  what is ingested from a dataset is decided by `LeRobotInjector`. Today it
+  drops the camera data, and when it supports video, the Watchdog ingests
+  the cameras too.
 
 ### Errors and retries
 
@@ -404,10 +408,12 @@ of the second dataset then fail with `already exists`.
 
 ### Configuration
 
-The Watchdog gets no new option, in `WatchdogConfig` or in the CLI. The
-visible change is in its behavior: a Watchdog running on a folder that
-holds LeRobot datasets now ingests them, where today it ignores them. A
-user who does not want this can set `glob_pattern`.
+The Watchdog gets no new option, in `WatchdogConfig` or in the CLI. It
+ingests the LeRobot datasets by default, as it does for the MCAP files and
+the ROS bags: a Watchdog monitoring a folder uploads every type of data it
+finds there. So a Watchdog running on a folder that holds LeRobot datasets
+now ingests them, where today it ignores them. A user who does not want
+this can set `glob_pattern`.
 
 The documentation of the Watchdog (`docs/main/docs/learn/watchdog.mdx` and
 `docs/py/docs/SDK/watchdog.md`) describes the status file, the datasets,
@@ -439,10 +445,10 @@ when they are ingested, and the changes listed in
 - **A dataset that never becomes complete is never ingested.** A recording
   that crashes before it is finalized leaves its files without a footer,
   and the dataset stays `WAITING` forever.
-- **Camera data recorded as video is not ingested.** LeRobot records the
-  cameras as video by default, and the LeRobot Bridge does not support
-  video features yet: it skips them with a warning. With the Watchdog,
-  nobody may read that warning.
+- **Camera data recorded as video is not ingested yet.** LeRobot records
+  the cameras as video by default, and `LeRobotInjector` drops them with a
+  warning until it supports video. With the Watchdog, nobody may read that
+  warning.
 - **Every scan checks every dataset.** To find new episodes and compute
   the status, the Watchdog checks the modification time of the files of
   each dataset and lists the episodes of `meta/episodes/` at every scan,
@@ -514,25 +520,16 @@ taken elsewhere, so they do not block its approval.
 
 ## Open Questions
 
-Each question is followed by a proposal, as a starting point for the
-discussion.
+There are no open questions. The Watchdog ingests the LeRobot datasets by
+default (see [Configuration](#configuration)), and what is ingested from a
+dataset recorded with video is decided by `LeRobotInjector` (see [The
+Watchdog](#the-watchdog)).
 
-- **Question:** Should the Watchdog ingest datasets by default, or only
-  when an option enables them?
-  - **Proposal:** by default, since ingesting what it can is the purpose
-    of the Watchdog. `glob_pattern` can exclude them, and the documentation
-    of the Watchdog describes the change.
-- **Question:** Should a dataset recorded with video be ingested without
-  its camera data?
-  - **Proposal:** yes, as the LeRobot Bridge does today, so that the other
-    features are ingested. The documentation of the Watchdog explains it,
-    and the Watchdog logs the skipped features of each dataset once.
+## Implementation Parts
 
-## From RFC to Discussion
-
-Once this RFC is approved, it is split into the parts below, as described
-in [From an RFC to the code][rfc-to-code]. Each part becomes a discussion
-in the [Issue category][discussions] of the Mosaico discussions.
+Once this RFC is approved, it becomes an issue in the Mosaico repository,
+and each part below becomes a sub-issue of it, as described in [From an
+RFC to the code][rfc-to-code].
 
 Parts 1, 2 and 3 are independent, and part 4 needs all of them.
 
@@ -591,9 +588,7 @@ the datasets.
 - **Modules:** `mosaicolabs.watchdog` (`file_source.py`, `dispatcher.py`,
   `helpers.py`, `file_state_store.py`, `watchdog.py`), and the
   documentation
-- **Open questions:** datasets by default, datasets with video
 
 [issue]: https://github.com/mosaico-labs/mosaico/issues/1291
 [lerobot]: https://github.com/huggingface/lerobot
 [rfc-to-code]: https://github.com/mosaico-labs/rfcs#from-an-rfc-to-the-code
-[discussions]: https://github.com/mosaico-labs/mosaico/discussions/categories/issue
