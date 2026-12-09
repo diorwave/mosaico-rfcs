@@ -143,7 +143,8 @@ To write an RFC, follow these steps:
    the file with the number that follows the last RFC in `text/`: for
    example, if `text/0001-*.md` and `text/0002-*.md` already exist, rename
    it to `text/0003-my-feature.md`. Then the pull request is merged.
-   Maintainers can instead close it when the RFC is rejected or postponed.
+   Maintainers can instead close it when the RFC is rejected, or add the
+   `postponed` label to it when the RFC is postponed.
 
 ## From an RFC to the code
 
@@ -214,8 +215,9 @@ An RFC is postponed when it is a good idea, but it cannot be done now: the
 project has other priorities, or the design depends on something not
 decided yet.
 
-A postponed RFC is closed, but not rejected. It can be reopened later:
-comment on its pull request and explain what has changed.
+A postponed RFC is not rejected: its pull request stays open, with the
+`postponed` label. When the RFC can go ahead, explain why in a comment,
+and a maintainer removes the label.
 
 ## Credits
 
