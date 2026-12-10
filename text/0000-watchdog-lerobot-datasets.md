@@ -28,9 +28,9 @@ Three parts of the design differ from today:
   again. When a recording is resumed, the new episodes have no entry yet,
   so they are ingested once the dataset is complete again.
 
-The scan also changes for every type: hidden folders and dataset folders,
-such as the LeRobot ones, are not searched. The `LeRobotInjector` gets an
-option to ingest only some episodes of a dataset.
+The scan also changes for every type: hidden files and folders are
+ignored, and LeRobot dataset folders are not searched. The
+`LeRobotInjector` gets an option to ingest only some episodes of a dataset.
 
 ## Glossary
 
@@ -168,14 +168,29 @@ status = "WAITING"
   dataset, some episode listed in `meta/episodes/` has no entry yet.
 - `WAITING`: LeRobot only. The dataset is not complete: a recording is
   running, or it crashed and will never complete.
-- `INVALID`: LeRobot only. The dataset cannot be opened at all: its
-  version is not 3.0, or its `meta/info.json` is invalid while older than
-  `min_file_age_s`.
+- `INVALID`: LeRobot only. The folder has the layout of a LeRobot dataset
+  (`LeRobotLoader.is_dataset()`) and passes checks 1 and 2 of
+  [When a LeRobot dataset is complete](#when-a-lerobot-dataset-is-complete),
+  but its metadata cannot be opened: an unsupported `codebase_version`, an
+  invalid `meta/info.json`, a missing `meta/tasks.parquet`, or a file of
+  `meta/episodes/` that cannot be read although it has its footer. A
+  missing footer or a missing file keeps the dataset `WAITING` instead, and
+  an error while ingesting an episode makes that episode fail (see
+  [Errors and retries](#errors-and-retries)).
+- `INVALID` is final: the Watchdog skips the dataset at the next scans. To
+  try it again, delete its table. Writing `status = "INVALID"` by hand in
+  the table of a LeRobot dataset excludes it on purpose.
+- A LeRobot 2.x dataset has `meta/episodes.jsonl` instead of
+  `meta/episodes/`, so `is_dataset()` does not recognize it: the scan
+  enters it, finds no supported file, and it gets no table.
 - `WAITING` and `INVALID` take precedence over `COMPLETED` and `PARTIAL`.
-- The status is written for people. The Watchdog never reads it back: it
-  computes it again at every scan, from the dataset folder and the entries,
-  and rewrites the file only when a status changes. A manual edit of
-  `status` is overwritten.
+- The Watchdog reads `status` from the file at every scan. It computes the
+  status again, from the dataset folder and the entries, and writes the
+  file only when a status changes. So a manual edit of `status` is
+  overwritten, except `INVALID`, which makes the Watchdog skip the dataset.
+- A `status` that is not one of the 4 statuses does not make the file
+  invalid: the Watchdog computes the status again and overwrites it, as
+  for a table without `status`.
 - A dataset that is no longer on disk keeps its table and its last status.
 
 #### Format
@@ -184,10 +199,11 @@ status = "WAITING"
   quotes a name only when TOML needs it, as in the example, and escapes any
   character, so every file and folder name can be recorded. `tomli_w` is
   already a dependency of the SDK.
-- Every top-level value must be a table. In a table, `status` must be one
-  of the 4 statuses, and every other value one of the 3 entry states.
-  Anything else makes the file invalid. A table without `status` is valid,
-  since the Watchdog computes the status again at every scan.
+- Every top-level value must be a table, and in a table every value other
+  than `status` must be one of the 3 entry states. Anything else makes the
+  file invalid. A table without a valid `status` is valid, since the
+  Watchdog computes the status again (see
+  [Dataset status](#dataset-status)).
 
 #### Reading and writing
 
@@ -198,6 +214,13 @@ status = "WAITING"
   During a run, the file is read again at every scan, so manual edits take
   effect. If it is invalid, the Watchdog stops with an error and does not
   overwrite it.
+- In `daemon` mode the scan runs in the producer thread, which today logs
+  any error of a scan and goes on. So for an invalid file to stop the
+  Watchdog, the producer saves the error and sets the stop event: the
+  consumer loop ends, and `run()` raises the error once the producer is
+  joined. In `single-pass` mode the scan runs in the calling thread, so the
+  error is raised directly. Any other error of a scan is still logged, and
+  the scan runs again at the next interval.
 - At start, every `IN_QUEUE` entry is removed, since its run was
   interrupted, so the file or episode is new again.
 - To retry an entry by hand, delete its line. Deleting a `LOADED` entry
@@ -220,14 +243,16 @@ status = "WAITING"
   hidden temporary folder, `.<name>.*`, where the LeRobot Bridge writes an
   exported dataset before renaming it.
 - The scan walks the folder with `os.walk(topdown=True)`. It removes the
-  hidden folders and the dataset folders from `dirnames`, so that it never
-  enters them: the files of a dataset are never candidates on their own,
-  and a dataset inside another dataset is ignored. Today's `rglob` cannot
+  hidden folders and the LeRobot dataset folders from `dirnames`, so that
+  it never enters them: the files of a LeRobot dataset are never
+  candidates on their own, and a LeRobot dataset inside another one is
+  ignored. The folders that hold MCAP files and ROS bags are entered as
+  today. Today's `rglob` cannot
   skip a folder. `Path.walk` is not used, since it exists only from
   Python 3.12, and the SDK still runs on Python 3.11.
 - `glob_pattern` is matched with
-  `PurePosixPath(relative_path).match(glob_pattern)`, for files and dataset
-  folders alike:
+  `PurePosixPath(relative_path).match(glob_pattern)`, for files and LeRobot
+  dataset folders alike:
   - Today `rglob(glob_pattern)` both walks and filters. Once the walk is
     `os.walk`, the filter must give the same results, or existing users
     silently get other files.
@@ -238,7 +263,7 @@ status = "WAITING"
     `*`. So `"**/*.mcap"` still matches `run_01/drive.mcap`, but no longer
     `drive.mcap` at the root of the watched folder.
   - A pattern like `"*.mcap"` keeps the current behavior and ignores every
-    dataset.
+    LeRobot dataset.
 
 ### When a LeRobot dataset is complete
 
@@ -270,34 +295,43 @@ is complete when:
 2. Every Parquet file in `meta/episodes/` has its footer.
 3. The data file of every episode to ingest exists and has its footer.
 
-The checks run in this order, the cheapest first.
+The episodes are listed between checks 2 and 3: listing them reads the
+files of `meta/episodes/`, which fails while one of them has no footer,
+and check 3 needs the list. See [What a scan does with a LeRobot
+dataset](#what-a-scan-does-with-a-lerobot-dataset) for the whole order.
 
 A Parquet file has its footer when `pyarrow.parquet.read_metadata(path)`
 succeeds. It reads only the end of the file, never the data.
 `pyarrow.lib.ArrowInvalid` (the file is still being written, or is
 truncated) and `FileNotFoundError` mean that the file is not ready, so the
-dataset waits for the next scan. Any other error is raised.
+dataset waits for the next scan. Any other error, such as a
+`PermissionError`, is logged as a warning: the dataset keeps its status
+and is checked again at the next scan.
 
 ### What a scan does with a LeRobot dataset
 
-At every scan, the Watchdog lists the episodes of the files of
-`meta/episodes/`. The ones whose key is not in the table of the dataset are
-new. Then:
+At every scan, the Watchdog handles a LeRobot dataset in this order:
 
-- **The dataset is complete and has new episodes**: they are marked
-  `IN_QUEUE`, the dataset is queued with them, and its status becomes
-  `PARTIAL`.
-- **The dataset is complete and has no new episodes**: nothing is queued,
-  and its status follows its entries, so it is `COMPLETED` when every
-  entry is `LOADED`.
-- **The dataset is not complete**: a recording is running, or was resumed,
-  so some of its Parquet files have no footer yet. Its status becomes
-  `WAITING`, and no entry is added. The dataset is checked again at the
-  next scan.
-- **The dataset cannot be opened at all**, because its version is not 3.0,
-  or its `meta/info.json` is invalid while older than `min_file_age_s`: its
-  status becomes `INVALID`, and no entry is added. The dataset is checked
-  again at the next scan, so fixing it is enough to ingest it.
+1. If its `status` in the status file is `INVALID`, the dataset is
+   skipped.
+2. Check 1: if a file of the dataset changed in the last
+   `min_file_age_s` seconds, the dataset is `WAITING`.
+3. Check 2: if a Parquet file of `meta/episodes/` has no footer, the
+   dataset is `WAITING`.
+4. The Watchdog opens the metadata of the dataset (`meta/info.json`,
+   `meta/tasks.parquet` and the files of `meta/episodes/`) and lists its
+   episodes. The ones whose key is not in the table of the dataset are
+   new. If the metadata cannot be opened, the dataset is `INVALID`.
+5. Check 3: if the data file of a new episode is missing or has no footer,
+   the dataset is `WAITING`.
+6. The new episodes are marked `IN_QUEUE`, the dataset is queued with
+   them, and its status becomes `PARTIAL`. With no new episodes, nothing
+   is queued, and its status follows its entries, so it is `COMPLETED`
+   when every entry is `LOADED`.
+
+A `WAITING` dataset gets no new entry, and is checked again at the next
+scan: a recording is running, or was resumed, so some of its Parquet files
+have no footer yet.
 
 In `single-pass` mode, a dataset that is not complete stays `WAITING`, and
 the Watchdog ends without ingesting it.
@@ -319,8 +353,8 @@ scan.
 - Only the selected episodes are validated, and "every episode failed"
   counts only the selected ones.
 - The injector exposes the episodes it ingested in the last run as
-  `ingested_episodes`, next to `failed_episodes`. Both are filled also
-  after an interruption (`Ctrl-C`) or an error.
+  `ingested_episodes`, next to `failed_episodes`. `ingested_episodes` is
+  filled also after an interruption (`Ctrl-C`) or an error.
 
 #### The queue
 
@@ -370,8 +404,10 @@ takes a `ResourceRef`, and returns the local folder of a `DatasetRef`.
   fine. If the dataset is no longer complete, its `IN_QUEUE` entries are
   removed, so its episodes are new again, and its status becomes
   `WAITING`. No episode counts as failed.
-- The results are recorded after the run, from `failed_episodes` and
-  `ingested_episodes`.
+- The results are recorded after the run, from `ingested_episodes`: the
+  failed episodes are the queued ones that are not in it. `failed_episodes`
+  is not enough, since after a fatal error, such as a lost connection, it
+  does not hold the episodes the run did not reach.
 
 ### Errors and retries
 
@@ -419,15 +455,24 @@ when they are ingested, and the changes listed in
 ## Drawbacks
 
 - **The state files are replaced, without migration.** Users read and edit
-  these files, so this is a breaking change, and the pull request uses a
-  `!` title. After the upgrade, the files listed in the old state files
-  are tried again: their sequences already exist, so they fail and are
-  quarantined.
+  these files, so this is a breaking change, and the pull requests of
+  parts 2 and 3 use a `!` title. After the upgrade, the files listed in
+  the old state files are tried again: their sequences already exist, so
+  they fail and are quarantined.
 - **Hidden files and folders are ignored for every type.** An MCAP file or
   a ROS bag whose name starts with `.`, or that is in a hidden folder, is
   no longer ingested.
 - **`**` in `glob_pattern` behaves like `*`.** `"**/*.mcap"` no longer
   matches a file at the root of the watched folder.
+- **A typo in an entry stops the Watchdog.** Today, a state file that
+  cannot be read during a run only logs a warning, and the previous state
+  is kept. Here an invalid status file stops the Watchdog, also in
+  `daemon` mode, since the entries are read from the file at every scan
+  and have no copy to fall back to.
+- **Two datasets can get the same prefix.** `run-01/pusht` and
+  `run/01-pusht` both give `run-01-pusht`, so the episodes of the second
+  fail with `already exists` and are quarantined. Files have the same
+  problem today.
 - **A killed Watchdog cannot record its results.** If the Watchdog process
   is killed during a run (`SIGKILL`, power loss), the episodes ingested in
   that run have no entry in the table of the dataset. At the next run their
@@ -536,7 +581,7 @@ describes it. This part is a breaking change.
 
 The scan walks the folder with `os.walk`, ignores the hidden files and
 folders, and matches `glob_pattern` with `PurePosixPath.match`. Part 4
-adds the dataset folders to the scan. This part is a breaking change.
+adds the LeRobot dataset folders to the scan. This part is a breaking change.
 
 - **Sections:** [Which files and folders a scan
   sees](#which-files-and-folders-a-scan-sees)
@@ -545,17 +590,18 @@ adds the dataset folders to the scan. This part is a breaking change.
 
 ### 4. Ingesting the LeRobot datasets
 
-The scan finds the dataset folders, does not enter them, matches them with
-`glob_pattern` and checks whether they are complete. The status file
-records their episodes and their status, with `WAITING`, `INVALID` and the
-warning about the watched folder. The queue carries `DatasetRef`, and the
-consumer ingests the datasets with `LeRobotInjector` and applies
+The scan finds the LeRobot dataset folders, does not enter them, matches
+them with `glob_pattern` and checks whether they are complete. The status
+file records their episodes and their status, with `WAITING`, `INVALID`
+and the warning about the watched folder. The queue carries `DatasetRef`,
+and the consumer ingests the datasets with `LeRobotInjector` and applies
 `on_error` to each episode. The documentation of the Watchdog describes
 the datasets.
 
 - **Sections:** [The status file](#the-status-file) (the LeRobot rules),
   [Which files and folders a scan
-  sees](#which-files-and-folders-a-scan-sees) (the dataset folders),
+  sees](#which-files-and-folders-a-scan-sees) (the LeRobot dataset
+  folders),
   [When a LeRobot dataset is
   complete](#when-a-lerobot-dataset-is-complete), [What a scan does with a
   LeRobot dataset](#what-a-scan-does-with-a-lerobot-dataset), [Ingesting a
